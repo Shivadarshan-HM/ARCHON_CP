@@ -6,16 +6,19 @@ import type {
   DocumentationResponse,
   DocumentationLibraryItem,
   DependencyEdge,
+  JobStatusResponse,
   KnowledgeGraph,
   RepositoryAnalysisResponse,
   RepositoryContext,
   SourceFileAnalysis,
   SourceExcerpt,
   SymbolIndexEntry,
+  UsageSummaryResponse,
   WorkspaceSummary,
   WorkspaceRepositoryItem,
 } from '../types/api'
 import { supabase } from './supabase'
+import { shouldRetryColdStart } from '../utils/apiRetry'
 
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000',
@@ -36,27 +39,77 @@ api.interceptors.request.use(async (config) => {
   return config
 })
 
+api.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const config = error?.config as
+      | (typeof error.config & { __retriedColdStart?: boolean })
+      | undefined
+    if (shouldRetryColdStart(error, config)) {
+      config!.__retriedColdStart = true
+      await new Promise((resolve) => setTimeout(resolve, 1500))
+      return api.request(config!)
+    }
+    return Promise.reject(error)
+  },
+)
+
+async function waitForJob(jobId: string, timeoutMs = 240_000): Promise<JobStatusResponse> {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    const { data: job } = await api.get<JobStatusResponse>(`/api/jobs/${jobId}`)
+    if (job.status === 'completed') return job
+    if (job.status === 'failed') {
+      throw new Error(job.error || 'Background job failed.')
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+  }
+  throw new Error('Background job timed out waiting for completion.')
+}
+
 export async function analyzeRepository(url: string) {
-  const { data } = await api.post<RepositoryAnalysisResponse>('/api/repository/analyze', { url })
-  return data
+  const { data: job } = await api.post<JobStatusResponse>('/api/repository/analyze/jobs', { url })
+  const finished = job.status === 'completed' ? job : await waitForJob(job.job_id)
+  const result = (finished.result || {}) as { repository_id?: string; snapshot_id?: string }
+  if (!result.repository_id || !result.snapshot_id) {
+    throw new Error('Repository analysis completed without snapshot metadata.')
+  }
+  return getRepositorySnapshot(result.repository_id, result.snapshot_id)
 }
 
 export async function generateDocumentation(repositoryUrl: string) {
-  const { data } = await api.post<DocumentationResponse>('/api/documentation/generate', {
+  const { data: job } = await api.post<JobStatusResponse>('/api/documentation/generate/jobs', {
     repository_url: repositoryUrl,
   })
-  return data
+  const finished = job.status === 'completed' ? job : await waitForJob(job.job_id)
+  const result = (finished.result || {}) as { document_id?: string }
+  if (!result.document_id) {
+    throw new Error('Documentation generation completed without a document ID.')
+  }
+  return getDocumentation(result.document_id)
 }
 
 export async function generateDocumentationForSnapshot(snapshotId: string) {
-  const { data } = await api.post<DocumentationResponse>('/api/documentation/generate', {
+  const { data: job } = await api.post<JobStatusResponse>('/api/documentation/generate/jobs', {
     snapshot_id: snapshotId,
   })
-  return data
+  const finished = job.status === 'completed' ? job : await waitForJob(job.job_id)
+  const result = (finished.result || {}) as { document_id?: string }
+  if (!result.document_id) {
+    throw new Error('Documentation generation completed without a document ID.')
+  }
+  return getDocumentation(result.document_id)
 }
 
 export async function getWorkspaceSummary() {
   const { data } = await api.get<WorkspaceSummary>('/api/workspace/summary')
+  return data
+}
+
+export async function getUsageSummary(limit = 20) {
+  const { data } = await api.get<UsageSummaryResponse>('/api/usage/summary', {
+    params: { limit },
+  })
   return data
 }
 
@@ -170,5 +223,43 @@ export function getErrorMessage(error: unknown, fallback: string) {
     const detail = error.response?.data?.detail
     if (typeof detail === 'string') return detail
   }
+  if (error instanceof Error && error.message.trim()) {
+    return error.message
+  }
   return fallback
+}
+
+export async function getGitHubOAuthStatus() {
+  const { data } = await api.get<{
+    connected: boolean
+    configured: boolean
+    encryption_configured: boolean
+    github_login: string | null
+    scope: string | null
+  }>('/api/github/oauth/status')
+  return data
+}
+
+export async function startGitHubOAuth(includePrivateRepos = true) {
+  const { data } = await api.post<{ authorize_url: string; state: string }>(
+    '/api/github/oauth/authorize',
+    { include_private_repos: includePrivateRepos },
+  )
+  return data
+}
+
+export async function completeGitHubOAuth(code: string, state: string) {
+  const { data } = await api.post<{
+    connected: boolean
+    github_login: string | null
+    scope: string | null
+  }>('/api/github/oauth/callback', { code, state })
+  return data
+}
+
+export async function disconnectGitHubOAuth() {
+  const { data } = await api.delete<{ disconnected: boolean; token_removed: boolean }>(
+    '/api/github/oauth/disconnect',
+  )
+  return data
 }

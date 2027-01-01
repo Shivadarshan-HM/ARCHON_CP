@@ -495,3 +495,49 @@ export interface SourceExcerpt {
   total_lines: number
   content: string
 }
+
+export interface JobStatusResponse {
+  job_id: string
+  job_type: 'analyze' | 'documentation'
+  status: 'queued' | 'processing' | 'completed' | 'failed'
+  progress: number
+  stage: string
+  attempts: number
+  max_attempts: number
+  error: string | null
+  result: Record<string, unknown> | null
+  deduplicated: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface UsageEventItem {
+  event_id: string
+  operation: string
+  status: string
+  repository_id?: string | null
+  input_tokens: number
+  output_tokens: number
+  total_tokens: number
+  duration_ms: number
+  created_at: string
+}
+
+export interface UsageLimits {
+  monthly_analyze_limit: number
+  monthly_documentation_limit: number
+  monthly_ask_limit: number
+}
+
+export interface UsageSummaryResponse {
+  analyze_total: number
+  documentation_total: number
+  ask_total: number
+  completed_total: number
+  failed_total: number
+  input_tokens: number
+  output_tokens: number
+  total_tokens: number
+  limits: UsageLimits
+  recent_events: UsageEventItem[]
+}

@@ -1,5 +1,5 @@
 from typing import Any
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.config import get_settings
 from app.core.auth import UserContext, get_current_user
@@ -14,7 +14,7 @@ from app.services.documentation_store import DocumentationStore
 from app.services.documentation_synthesis import DOCUMENTATION_CACHE_VERSION
 
 router = APIRouter(prefix="/api/workspace", tags=["workspace"])
-store = DocumentationStore(get_settings().database_url)
+store = DocumentationStore.from_settings(get_settings())
 
 
 @router.get("/summary", response_model=WorkspaceSummary)
@@ -42,6 +42,20 @@ def get_current_workspace(
     user: UserContext = Depends(get_current_user),
 ) -> dict[str, Any]:
     return store.get_or_create_workspace(user_id=user.id)
+
+
+@router.delete("")
+def delete_workspace(
+    confirm: bool = Query(default=False),
+    user: UserContext = Depends(get_current_user),
+) -> dict[str, Any]:
+    if not confirm:
+        raise HTTPException(
+            status_code=400,
+            detail="Explicit confirmation (?confirm=true) is required to delete workspace data.",
+        )
+    counts = store.delete_workspace_data(user_id=user.id)
+    return {"deleted": True, "user_id": str(user.id), **counts}
 
 
 @router.get("/repositories", response_model=list[WorkspaceRepositoryItem])

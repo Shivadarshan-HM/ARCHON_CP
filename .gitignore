@@ -34,3 +34,4 @@ temp/
 repositories/
 cloned_repositories/
 .DS_Store
+.neon

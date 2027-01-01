@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextvars import ContextVar
 import json
 import re
 import tempfile
@@ -83,7 +84,7 @@ def _score(path: str, analysis: SourceFileAnalysis, terms: set[str]) -> int:
 
 
 def extract_source_snapshot(
-    archive: bytes, max_bytes: int = MAX_SNAPSHOT_BYTES
+    archive: bytes | Path, max_bytes: int = MAX_SNAPSHOT_BYTES
 ) -> dict[str, str]:
     with tempfile.TemporaryDirectory(prefix="archon-ask-") as directory:
         root = Path(directory)
@@ -584,6 +585,13 @@ def _parse_response(
     return result
 
 
+_last_ask_usage: ContextVar[tuple[int, int]] = ContextVar("archon_last_ask_usage", default=(0, 0))
+
+
+def get_last_ask_usage() -> tuple[int, int]:
+    return _last_ask_usage.get()
+
+
 def answer_question(
     metadata: RepositoryMetadata,
     context: RepositoryContext,
@@ -630,6 +638,7 @@ def answer_question(
     text = getattr(response, "text", None)
     if not isinstance(text, str) or not text.strip():
         raise AskGenerationError("Gemini returned an empty Ask ARCHON response.")
+    _last_ask_usage.set(extract_gemini_usage_tokens(response))
     result = _parse_response(
         text,
         source_contents,
@@ -639,3 +648,12 @@ def answer_question(
     )
     result.context_files = selected_paths
     return result
+
+
+def extract_gemini_usage_tokens(response: Any) -> tuple[int, int]:
+    usage = getattr(response, "usage_metadata", None)
+    if usage is None:
+        return 0, 0
+    in_tok = int(getattr(usage, "prompt_token_count", 0) or 0)
+    out_tok = int(getattr(usage, "candidates_token_count", 0) or 0)
+    return in_tok, out_tok

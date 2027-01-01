@@ -21,15 +21,25 @@ class DocumentationStore:
     via dialect-aware database adapters, with complete user-level data isolation.
     """
 
-    def __init__(self, database_url: str) -> None:
+    def __init__(
+        self,
+        database_url: str,
+        migration_url: str | None = None,
+        auto_initialize: bool = True,
+    ) -> None:
         self.database_url = database_url
+        self.migration_url = migration_url
         if database_url.startswith("sqlite:///"):
             self.dialect = "sqlite"
             self.adapter: BaseDatabaseAdapter = SQLiteAdapter(database_url)
             self.path = getattr(self.adapter, "path", database_url)
         elif database_url.startswith(("postgresql+psycopg://", "postgresql://")):
             self.dialect = "postgresql"
-            self.adapter = PostgresAdapter(database_url)
+            self.adapter = PostgresAdapter(
+                database_url,
+                migration_url=migration_url,
+                auto_initialize=auto_initialize,
+            )
             self.path = database_url
         else:
             raise ValueError(
@@ -37,11 +47,28 @@ class DocumentationStore:
                 "Supported schemes are sqlite:/// and postgresql+psycopg:// (or postgresql://)."
             )
 
+    @classmethod
+    def from_settings(
+        cls,
+        settings: Any,
+        *,
+        auto_initialize: bool = True,
+    ) -> "DocumentationStore":
+        """Build a DocumentationStore from Settings using pooled runtime and unpooled migration URLs."""
+        db_url = getattr(settings, "effective_database_url", None) or settings.database_url
+        migration_url = getattr(settings, "effective_migration_url", None)
+        return cls(db_url, migration_url=migration_url, auto_initialize=auto_initialize)
+
     @contextmanager
     def _connect(self) -> Iterator[Any]:
         """Provides an active database connection context for transactional execution."""
         with self.adapter.connect_context() as conn:
             yield conn
+
+    def close(self) -> None:
+        close_fn = getattr(self.adapter, "close", None)
+        if callable(close_fn):
+            close_fn()
 
     def save_analysis(
         self, repository_id: str, metadata: dict[str, Any], user_id: Any = None
@@ -208,3 +235,137 @@ class DocumentationStore:
 
     def get_workspace(self, user_id: Any) -> dict[str, Any] | None:
         return self.adapter.get_workspace(user_id=user_id)
+
+    def create_or_get_job(
+        self,
+        job_id: str,
+        user_id: Any,
+        job_type: str,
+        dedupe_key: str,
+        payload: dict[str, Any],
+        max_attempts: int = 3,
+    ) -> tuple[dict[str, Any], bool]:
+        return self.adapter.create_or_get_job(
+            job_id=job_id,
+            user_id=user_id,
+            job_type=job_type,
+            dedupe_key=dedupe_key,
+            payload=payload,
+            max_attempts=max_attempts,
+        )
+
+    def get_job(self, job_id: str, user_id: Any) -> dict[str, Any] | None:
+        return self.adapter.get_job(job_id=job_id, user_id=user_id)
+
+    def get_job_internal(self, job_id: str) -> dict[str, Any] | None:
+        return self.adapter.get_job_internal(job_id=job_id)
+
+    def list_jobs(self, user_id: Any, limit: int = 50) -> list[dict[str, Any]]:
+        return self.adapter.list_jobs(user_id=user_id, limit=limit)
+
+    def update_job(
+        self,
+        job_id: str,
+        *,
+        status: str | None = None,
+        progress: int | None = None,
+        stage: str | None = None,
+        result: dict[str, Any] | None = None,
+        error: str | None = None,
+        attempts: int | None = None,
+        expected_lease_token: str | None = None,
+        lease_token: str | None = None,
+    ) -> dict[str, Any] | None:
+        return self.adapter.update_job(
+            job_id=job_id,
+            status=status,
+            progress=progress,
+            stage=stage,
+            result=result,
+            error=error,
+            attempts=attempts,
+            expected_lease_token=expected_lease_token,
+            lease_token=lease_token,
+        )
+
+    def acquire_job_lease(self, job_id: str, lease_token: str) -> dict[str, Any] | None:
+        return self.adapter.acquire_job_lease(job_id, lease_token)
+
+    def list_stale_active_jobs(self, stale_before: Any) -> list[dict[str, Any]]:
+        return self.adapter.list_stale_active_jobs(stale_before)
+
+    def delete_repository_data(self, repository_id: str, user_id: Any) -> dict[str, int]:
+        return self.adapter.delete_repository_data(repository_id, user_id=user_id)
+
+    def delete_snapshot(self, repository_id: str, snapshot_id: str, user_id: Any) -> bool:
+        return self.adapter.delete_snapshot(repository_id, snapshot_id, user_id=user_id)
+
+    def delete_documentation(self, document_id: str, user_id: Any) -> bool:
+        return self.adapter.delete_documentation(document_id, user_id=user_id)
+
+    def delete_workspace_data(self, user_id: Any) -> dict[str, int]:
+        return self.adapter.delete_workspace_data(user_id=user_id)
+
+    def save_github_oauth_state(self, state: str, user_id: Any, expires_at: Any) -> None:
+        self.adapter.save_github_oauth_state(state, user_id, expires_at)
+
+    def consume_github_oauth_state(self, state: str, user_id: Any) -> bool:
+        return self.adapter.consume_github_oauth_state(state, user_id)
+
+    def save_github_token(
+        self,
+        user_id: Any,
+        encrypted_token: str,
+        github_login: str | None = None,
+        scope: str | None = None,
+    ) -> None:
+        self.adapter.save_github_token(user_id, encrypted_token, github_login=github_login, scope=scope)
+
+    def get_github_token(self, user_id: Any) -> dict[str, Any] | None:
+        return self.adapter.get_github_token(user_id)
+
+    def delete_github_token(self, user_id: Any) -> bool:
+        return self.adapter.delete_github_token(user_id)
+
+    def record_usage_event(
+        self,
+        *,
+        event_id: str,
+        user_id: Any,
+        operation: str,
+        status: str,
+        idempotency_key: str,
+        repository_id: str | None = None,
+        input_tokens: int = 0,
+        output_tokens: int = 0,
+        duration_ms: int = 0,
+    ) -> bool:
+        return self.adapter.record_usage_event(
+            event_id=event_id,
+            user_id=user_id,
+            operation=operation,
+            status=status,
+            idempotency_key=idempotency_key,
+            repository_id=repository_id,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            duration_ms=duration_ms,
+        )
+
+    def get_usage_summary(self, user_id: Any, recent_limit: int = 20) -> dict[str, Any]:
+        return self.adapter.get_usage_summary(user_id, recent_limit=recent_limit)
+
+    def reserve_monthly_quota(
+        self, user_id: Any, operation: str, month_key: str, limit: int
+    ) -> tuple[bool, int]:
+        return self.adapter.reserve_monthly_quota(user_id, operation, month_key, limit)
+
+    def release_monthly_quota(
+        self, user_id: Any, operation: str, month_key: str
+    ) -> int:
+        return self.adapter.release_monthly_quota(user_id, operation, month_key)
+
+    def get_monthly_quota_usage(
+        self, user_id: Any, operation: str, month_key: str
+    ) -> int:
+        return self.adapter.get_monthly_quota_usage(user_id, operation, month_key)

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import io
+from pathlib import Path
 import re
 from dataclasses import dataclass
 from urllib.parse import urlsplit
@@ -83,15 +85,33 @@ class GitHubService:
         self,
         *,
         timeout_seconds: float = 20,
-        max_archive_bytes: int = 500 * 1024 * 1024,
+        max_archive_bytes: int | None = None,
         github_token: str = "",
     ) -> None:
+        from app.config import get_settings
+
         self.timeout = httpx.Timeout(timeout_seconds)
-        self.max_archive_bytes = max_archive_bytes
+        self.max_archive_bytes = (
+            int(max_archive_bytes)
+            if max_archive_bytes is not None
+            else int(get_settings().max_archive_bytes)
+        )
         self.github_token = github_token
+
+    def _too_large_error(self) -> RepositoryTooLargeError:
+        limit_mb = max(1, round(self.max_archive_bytes / (1024 * 1024)))
+        return RepositoryTooLargeError(
+            f"This repository archive exceeds the {limit_mb} MB beta size limit. Please try a smaller repository."
+        )
 
     def _headers(self) -> dict[str, str]:
         headers = {"Accept": "application/vnd.github+json", "User-Agent": "ARCHON"}
+        if self.github_token:
+            headers["Authorization"] = f"Bearer {self.github_token}"
+        return headers
+
+    def _archive_headers(self) -> dict[str, str]:
+        headers = {"User-Agent": "ARCHON"}
         if self.github_token:
             headers["Authorization"] = f"Bearer {self.github_token}"
         return headers
@@ -179,41 +199,103 @@ class GitHubService:
             raise RepositoryNetworkError("GitHub returned invalid language data.")
         return payload
 
+    def download_archive_to_file(
+        self, repository: GitHubRepository, destination: Path
+    ) -> Path:
+        """Stream repository archive directly to disk while enforcing size limits during download."""
+        archive_urls = [repository.archive_url]
+        if repository.metadata_limited:
+            archive_urls.append(
+                f"https://codeload.github.com/{repository.owner}/{repository.name}/zip/refs/heads/master"
+            )
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        found = False
+        for archive_url in archive_urls:
+            try:
+                with httpx.stream(
+                    "GET",
+                    archive_url,
+                    headers=self._archive_headers(),
+                    timeout=self.timeout,
+                    follow_redirects=False,
+                ) as response:
+                    if response.status_code == 404:
+                        continue
+                    if response.status_code >= 400:
+                        raise RepositoryNetworkError(
+                            f"Repository archive download failed with status {response.status_code}."
+                        )
+                    content_length = response.headers.get("content-length")
+                    if content_length:
+                        try:
+                            declared_size = int(content_length)
+                        except ValueError as exc:
+                            raise RepositoryNetworkError("GitHub returned an invalid archive size.") from exc
+                        if declared_size > self.max_archive_bytes:
+                            raise self._too_large_error()
+
+                    received = 0
+                    with destination.open("wb") as handle:
+                        for chunk in response.iter_bytes(chunk_size=65_536):
+                            if not chunk:
+                                continue
+                            received += len(chunk)
+                            if received > self.max_archive_bytes:
+                                raise self._too_large_error()
+                            handle.write(chunk)
+                    found = True
+                    break
+            except httpx.HTTPError as exc:
+                destination.unlink(missing_ok=True)
+                raise RepositoryNetworkError("Unable to download the GitHub repository.") from exc
+            except BaseException:
+                destination.unlink(missing_ok=True)
+                raise
+
+        if not found:
+            destination.unlink(missing_ok=True)
+            raise RepositoryNotFoundError("The repository archive was not found.")
+        return destination
+
     def download_archive(self, repository: GitHubRepository) -> bytes:
         archive_urls = [repository.archive_url]
         if repository.metadata_limited:
             archive_urls.append(
                 f"https://codeload.github.com/{repository.owner}/{repository.name}/zip/refs/heads/master"
             )
-        response = None
         for archive_url in archive_urls:
             try:
-                candidate = httpx.get(
+                with httpx.stream(
+                    "GET",
                     archive_url,
-                    headers={"User-Agent": "ARCHON"},
+                    headers=self._archive_headers(),
                     timeout=self.timeout,
                     follow_redirects=False,
-                )
+                ) as response:
+                    if response.status_code == 404:
+                        continue
+                    if response.status_code >= 400:
+                        raise RepositoryNetworkError(
+                            f"Repository archive download failed with status {response.status_code}."
+                        )
+                    content_length = response.headers.get("content-length")
+                    if content_length:
+                        try:
+                            declared_size = int(content_length)
+                        except ValueError as exc:
+                            raise RepositoryNetworkError("GitHub returned an invalid archive size.") from exc
+                        if declared_size > self.max_archive_bytes:
+                            raise self._too_large_error()
+                    buffer = io.BytesIO()
+                    received = 0
+                    for chunk in response.iter_bytes(chunk_size=65_536):
+                        if not chunk:
+                            continue
+                        received += len(chunk)
+                        if received > self.max_archive_bytes:
+                            raise self._too_large_error()
+                        buffer.write(chunk)
+                    return buffer.getvalue()
             except httpx.HTTPError as exc:
                 raise RepositoryNetworkError("Unable to download the GitHub repository.") from exc
-            if candidate.status_code != 404:
-                response = candidate
-                break
-        if response is None:
-            raise RepositoryNotFoundError("The repository archive was not found.")
-        if response.status_code >= 400:
-            raise RepositoryNetworkError(
-                f"Repository archive download failed with status {response.status_code}."
-            )
-        content_length = response.headers.get("content-length")
-        if content_length:
-            try:
-                declared_size = int(content_length)
-            except ValueError as exc:
-                raise RepositoryNetworkError("GitHub returned an invalid archive size.") from exc
-            if declared_size > self.max_archive_bytes:
-                raise RepositoryTooLargeError("The repository archive exceeds the size limit.")
-        content = response.content
-        if len(content) > self.max_archive_bytes:
-            raise RepositoryTooLargeError("The repository archive exceeds the size limit.")
-        return content
+        raise RepositoryNotFoundError("The repository archive was not found.")

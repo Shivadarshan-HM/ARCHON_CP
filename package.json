@@ -1,0 +1,16 @@
+{
+  "dependencies": {
+    "@neon/config": "^1.14.13",
+    "@neon/env": "^2.1.16"
+  },
+  "scripts": {
+    "dev": "npm --prefix frontend run dev",
+    "build": "npm --prefix frontend run build",
+    "preview": "npm --prefix frontend run preview",
+    "test:browser": "npm --prefix frontend run test:browser",
+    "test:privacy": "node frontend/browser/privacy.check.mjs",
+    "test:final": "npm run build && npm run test:browser && npm run test:privacy && npm run test:runtime",
+    "test:runtime": "npm --prefix frontend run test:runtime",
+    "setup:browser": "npm ci --prefix phase1 && npm ci --prefix frontend"
+  }
+}

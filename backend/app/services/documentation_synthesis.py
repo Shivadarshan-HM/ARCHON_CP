@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from pathlib import Path
 import re
 from typing import Any
 
@@ -29,7 +30,13 @@ SYNTHESIS_CACHE_VERSION = "3"
 DOCUMENTATION_CACHE_VERSION = "2"
 
 
-def archive_fingerprint(archive: bytes) -> str:
+def archive_fingerprint(archive: bytes | Path) -> str:
+    if isinstance(archive, Path):
+        digest = hashlib.sha256()
+        with archive.open("rb") as handle:
+            for chunk in iter(lambda: handle.read(65_536), b""):
+                digest.update(chunk)
+        return digest.hexdigest()
     return hashlib.sha256(archive).hexdigest()
 
 

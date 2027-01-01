@@ -1,0 +1,22 @@
+{
+  "name": "archon-phase1",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && node build.mjs",
+    "start": "node serve.mjs",
+    "test": "npm run build && node test.mjs"
+  },
+  "dependencies": {
+    "fflate": "0.8.2",
+    "tree-sitter-wasms": "0.1.13",
+    "web-tree-sitter": "0.25.10"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "playwright-core": "1.56.1",
+    "prettier": "3.6.2",
+    "typescript": "5.9.3"
+  }
+}

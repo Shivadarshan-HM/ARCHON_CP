@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   ArrowLeft, BookOpen, Boxes, Braces, Check, ChevronDown, ChevronRight,
@@ -16,7 +16,7 @@ import type {
   DocumentationResponse, RepositoryContext, RepositoryMetadata, SourceExcerpt,
   SourceFileAnalysis,
 } from './types/api'
-import SystemUniverse from './components/SystemUniverse'
+const SystemUniverse = lazy(() => import('./components/SystemUniverse'))
 import ModularExplorer from './components/ModularExplorer'
 import SourceIntelligence from './components/SourceIntelligence'
 import KnowledgeWiki from './components/KnowledgeWiki'
@@ -328,16 +328,18 @@ export default function Workspace() {
           )}
 
           {(tab === 'architecture' || tab === 'graph') && (
-            <SystemUniverse
-              repository={repository}
-              context={context}
-              knowledgeGraph={context?.knowledge_graph ?? null}
-              flows={context?.execution_flows ?? []}
-              source={source}
-              dependencies={dependencies}
-              onOpenFile={openSourceFile}
-              onNavigateTab={(targetTab) => setTab(targetTab as Tab)}
-            />
+            <Suspense fallback={<div className="su-empty-hint">Loading 3D System Universe…</div>}>
+              <SystemUniverse
+                repository={repository}
+                context={context}
+                knowledgeGraph={context?.knowledge_graph ?? null}
+                flows={context?.execution_flows ?? []}
+                source={source}
+                dependencies={dependencies}
+                onOpenFile={openSourceFile}
+                onNavigateTab={(targetTab) => setTab(targetTab as Tab)}
+              />
+            </Suspense>
           )}
 
           {tab === 'modules' && (

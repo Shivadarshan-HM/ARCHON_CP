@@ -22,6 +22,7 @@ class DocumentationGenerationError(Exception):
 class GeminiDocumentationGenerator:
     def __init__(self, settings: Settings, client: GeminiClient | None = None) -> None:
         self.settings = settings
+        self.last_usage_tokens: tuple[int, int] = (0, 0)
         if client is None:
             if not settings.gemini_api_key:
                 raise DocumentationGenerationError("GEMINI_API_KEY is not configured.")
@@ -63,10 +64,17 @@ class GeminiDocumentationGenerator:
         attempts = max(1, self.settings.gemini_retry_attempts)
         for attempt in range(attempts):
             try:
-                return self.client.models.generate_content(
+                response = self.client.models.generate_content(
                     model=self.settings.gemini_model,
                     contents=prompt,
                 )
+                usage = getattr(response, "usage_metadata", None)
+                if usage is not None:
+                    in_tok = int(getattr(usage, "prompt_token_count", 0) or 0)
+                    out_tok = int(getattr(usage, "candidates_token_count", 0) or 0)
+                    prev_in, prev_out = self.last_usage_tokens
+                    self.last_usage_tokens = (prev_in + in_tok, prev_out + out_tok)
+                return response
             except Exception as exc:
                 if attempt + 1 >= attempts or not _is_retryable_provider_error(exc):
                     raise DocumentationGenerationError(

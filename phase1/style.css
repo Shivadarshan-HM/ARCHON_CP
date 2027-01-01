@@ -1,0 +1,184 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #0a100f;
+  color: #e2ece6;
+  font:
+    16px/1.5 system-ui,
+    sans-serif;
+}
+header,
+main {
+  max-width: 1160px;
+  margin: auto;
+  padding: 24px 5vw;
+}
+header,
+.row,
+#bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+header {
+  border-bottom: 1px solid #25302c;
+  letter-spacing: 0.12em;
+  color: #c9f598;
+}
+main {
+  padding-top: 5vh;
+}
+h1 {
+  font-size: clamp(32px, 5vw, 52px);
+  letter-spacing: -0.055em;
+  margin: 0;
+}
+p {
+  margin: 0.55rem 0 1.5rem;
+  color: #b2c3bd;
+  overflow-wrap: anywhere;
+}
+small,
+#timings,
+.hint,
+#caption {
+  font:
+    13px/1.6 ui-monospace,
+    monospace;
+  color: #97b3a8;
+}
+small {
+  letter-spacing: 0.1em;
+}
+form,
+.panes {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+button,
+input,
+select {
+  font: inherit;
+  border: 1px solid #36473e;
+  border-radius: 9px;
+  padding: 12px 16px;
+  color: inherit;
+  background: #14201d;
+  min-width: 0;
+}
+button {
+  cursor: pointer;
+  font-weight: 600;
+}
+button[type='submit'] {
+  background: #beed91;
+  color: #101d0d;
+}
+button:hover {
+  border-color: #b9ed86;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+#bar {
+  border-top: 1px solid #25302c;
+  padding: 15px 0;
+  color: #b9ed86;
+}
+#bar button,
+#rotate {
+  font-size: 13px;
+  padding: 6px 12px;
+}
+#status[data-state='error'],
+#notice {
+  color: #ffcb89;
+}
+h2 {
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+.panes {
+  grid-template-columns: 1.7fr 1fr;
+}
+article,
+aside {
+  min-width: 0;
+  padding: 18px;
+  border-radius: 15px;
+  border: 1px solid #304038;
+  background: #101916;
+}
+article {
+  background: radial-gradient(#1c3029 1px, transparent 1px) 0 0/20px 20px;
+}
+svg,
+select {
+  width: 100%;
+}
+select {
+  margin: 14px 0;
+  padding: 10px;
+}
+#facts {
+  max-height: 320px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+#facts button {
+  display: block;
+  text-align: left;
+  font: 14px/1.5 monospace;
+  width: 100%;
+  margin-bottom: 6px;
+}
+#facts p {
+  margin: 8px 0;
+}
+svg text {
+  font: 15px monospace;
+  fill: white;
+  paint-order: stroke;
+  stroke: #0a100f;
+  stroke-width: 4px;
+}
+svg g[data-path] {
+  cursor: pointer;
+}
+#caption {
+  margin: 0;
+}
+#timings {
+  margin-top: 18px;
+}
+@media (max-width: 760px) {
+  form,
+  .panes {
+    grid-template-columns: 1fr;
+  }
+  header small {
+    font-size: 10px;
+  }
+  main {
+    padding-top: 2vh;
+  }
+  header {
+    letter-spacing: 0.05em;
+  }
+}
+
+[hidden] {
+  display: none !important;
+}
+#pages button {
+  font-size: 13px;
+  padding: 6px;
+}
+#page {
+  font-size: 13px;
+}

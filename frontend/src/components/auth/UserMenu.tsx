@@ -1,11 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ChevronDown, LogOut, ShieldCheck, User as UserIcon } from 'lucide-react'
+import { ChevronDown, Github, LogOut, Unlink } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
+import {
+  disconnectGitHubOAuth,
+  getErrorMessage,
+  getGitHubOAuthStatus,
+  startGitHubOAuth,
+} from '../../services/api'
 
 export function UserMenu() {
   const { user, signOut } = useAuth()
   const [open, setOpen] = useState(false)
+  const [ghStatus, setGhStatus] = useState<{
+    connected: boolean
+    configured: boolean
+    github_login: string | null
+  } | null>(null)
+  const [ghBusy, setGhBusy] = useState(false)
+  const [ghError, setGhError] = useState('')
   const menuRef = useRef<HTMLDivElement>(null)
   const navigate = useNavigate()
 
@@ -19,6 +32,28 @@ export function UserMenu() {
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
+  useEffect(() => {
+    if (!open || !user) return
+    let active = true
+    void getGitHubOAuthStatus()
+      .then((res) => {
+        if (active) {
+          setGhStatus({
+            connected: res.connected,
+            configured: res.configured && res.encryption_configured,
+            github_login: res.github_login,
+          })
+          setGhError('')
+        }
+      })
+      .catch(() => {
+        if (active) setGhStatus(null)
+      })
+    return () => {
+      active = false
+    }
+  }, [open, user])
+
   if (!user) return null
 
   const email = user.email || 'developer@archon'
@@ -28,6 +63,35 @@ export function UserMenu() {
     setOpen(false)
     await signOut()
     navigate('/login', { replace: true })
+  }
+
+  const handleConnectGitHub = async () => {
+    if (ghBusy) return
+    setGhBusy(true)
+    setGhError('')
+    try {
+      const { authorize_url } = await startGitHubOAuth(true)
+      window.location.assign(authorize_url)
+    } catch (err: unknown) {
+      setGhError(getErrorMessage(err, 'GitHub OAuth could not be started.'))
+      setGhBusy(false)
+    }
+  }
+
+  const handleDisconnectGitHub = async () => {
+    if (ghBusy) return
+    setGhBusy(true)
+    setGhError('')
+    try {
+      await disconnectGitHubOAuth()
+      setGhStatus((prev) =>
+        prev ? { ...prev, connected: false, github_login: null } : null,
+      )
+    } catch (err: unknown) {
+      setGhError(getErrorMessage(err, 'Unable to disconnect GitHub.'))
+    } finally {
+      setGhBusy(false)
+    }
   }
 
   return (
@@ -59,6 +123,53 @@ export function UserMenu() {
           </div>
 
           <div className="user-menu-divider" />
+
+          {ghStatus && (
+            <>
+              <div className="user-menu-header" style={{ paddingTop: 6, paddingBottom: 6 }}>
+                <span className="user-menu-kicker">GITHUB PRIVATE REPOS</span>
+                <span style={{ fontSize: 12, opacity: 0.85 }}>
+                  {ghStatus.connected
+                    ? `Connected${ghStatus.github_login ? ` (@${ghStatus.github_login})` : ''}`
+                    : 'Not connected'}
+                </span>
+              </div>
+              {ghStatus.connected ? (
+                <button
+                  type="button"
+                  className="user-menu-item"
+                  role="menuitem"
+                  disabled={ghBusy}
+                  onClick={() => void handleDisconnectGitHub()}
+                >
+                  <Unlink size={14} />
+                  <span>Disconnect GitHub</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="user-menu-item"
+                  role="menuitem"
+                  disabled={ghBusy || !ghStatus.configured}
+                  title={
+                    ghStatus.configured
+                      ? 'Connect your GitHub account for private repository access'
+                      : 'GitHub OAuth is not configured on this server'
+                  }
+                  onClick={() => void handleConnectGitHub()}
+                >
+                  <Github size={14} />
+                  <span>Connect GitHub</span>
+                </button>
+              )}
+              {ghError && (
+                <div style={{ padding: '4px 12px', fontSize: 11, color: '#f87171' }}>
+                  {ghError}
+                </div>
+              )}
+              <div className="user-menu-divider" />
+            </>
+          )}
 
           <button
             type="button"

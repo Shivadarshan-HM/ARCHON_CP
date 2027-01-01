@@ -1,0 +1,131 @@
+{
+  "literal-loads": {
+    "files": {
+      "app.ts": "const a = require('./helper')\nconst b = import('./sub')\nimport(moduleName)\nrequire(path)\n// require('./bogus')\n",
+      "helper.js": "module.exports=1",
+      "sub/index.ts": "export const x=1"
+    },
+    "expected": [
+      "link app.ts:1 helper.js",
+      "link app.ts:2 sub/index.ts",
+      "unresolved app.ts:3 Dynamic target",
+      "unresolved app.ts:4 Dynamic target"
+    ]
+  },
+  "shadowed-loader": {
+    "files": {
+      "test.js": "function run(require) { return require('./other') }\nconst hint = \"import('./other')\"",
+      "other.js": "export const a=1"
+    },
+    "expected": []
+  },
+  "directory-only": {
+    "files": {
+      "app.ts": "import './util/'\nimport './a.py'\nimport './skip'\nimport './dupe'\nimport '../escape'\n",
+      "util.ts": "export const x=0",
+      "util/index.ts": "export const y=0",
+      "a.py": "a=0",
+      "skip.ts": "const =",
+      "dupe.ts": "const =",
+      "dupe.js": "export const b=0"
+    },
+    "expected": [
+      "link app.ts:1 util/index.ts",
+      "unresolved app.ts:2 No matching source",
+      "unresolved app.ts:3 Target skipped",
+      "unresolved app.ts:4 Ambiguous target",
+      "unresolved app.ts:5 Outside repository"
+    ]
+  },
+  "python-lines": {
+    "files": {
+      "pkg/a.py": "from . import (\n    util as u,\n    missing,\n)\nfrom ..bad import thing\n",
+      "pkg/util.py": "value=9\n"
+    },
+    "expected": [
+      "link pkg/a.py:2 pkg/util.py",
+      "unresolved pkg/a.py:3 No matching source",
+      "unresolved pkg/a.py:5 Invalid relative import"
+    ]
+  },
+  "fetch-options": {
+    "files": {
+      "src/web.ts": "fetch('/orders', {method:'post', body:payload})\nfetch('/edit', {'method':'PATCH'})\nfetch('/ambiguous',{...opts, method:'PUT'})\nfetch('/unverified',{method:method})\nfetch('/extra',{method:'GET',method:'DELETE'})\nfetch('/bad?key=SECRET_MARKER')\nfetch('/plain')\nfetch('/path',{[key]:'GET'})"
+    },
+    "expected": [
+      "request src/web.ts:1 POST /orders",
+      "request src/web.ts:2 PATCH /edit",
+      "request src/web.ts:7 GET /plain"
+    ]
+  },
+  "env-read": {
+    "files": {
+      "settings.py": "import os\nx = os.environ['MODE']\ny = os.environ.get('REGION','SECRET_MARKER')\nos.environ['OUTPUT']='SECRET_MARKER'\n",
+      "env.js": "const key = process.env['API_KEY']\nprocess.env.OUTPUT = 'SECRET_MARKER'\nconst db = process.env.DB_HOST\nconst d = process.env[name]"
+    },
+    "expected": [
+      "unresolved settings.py:1 External or missing module",
+      "variable settings.py:2 MODE",
+      "variable settings.py:3 REGION",
+      "variable env.js:1 API_KEY",
+      "variable env.js:3 DB_HOST"
+    ]
+  },
+  "scoped-globals": {
+    "files": {
+      "client.ts": "function stub(fetch: any){ fetch('/fake') }\nfetch('/real')\nfunction test(process:any){return process.env.WRONG}\nconst mode=process.env.MODE",
+      "app.py": "import os\ndef demo(os):\n    return os.getenv('WRONG')\nmode=os.getenv('MODE')"
+    },
+    "expected": [
+      "request client.ts:2 GET /real",
+      "variable client.ts:4 MODE",
+      "unresolved app.py:1 External or missing module",
+      "variable app.py:4 MODE"
+    ]
+  },
+  "handlers": {
+    "files": {
+      "app.js": "import express from 'express'\nconst app=express()\napp.get('/setting')\napp.post('/fake', false)\napp.get('/valid', handler)\napp.delete('/valid', (req,res)=>res.end())\napp.get('/bad','setting')\n",
+      "api.py": "from fastapi import FastAPI as API\r\napp = API()\r\n@app.patch('/items/{id}')\r\nasync def update(): pass\r\napp = other\r\n@app.get('/fake')\r\ndef wrong(): pass\r\n"
+    },
+    "expected": [
+      "unresolved app.js:1 Package or alias",
+      "route app.js:5 GET /valid",
+      "route app.js:6 DELETE /valid",
+      "unresolved api.py:1 External or missing module",
+      "route api.py:3 PATCH /items/{id}"
+    ]
+  },
+  "module-ambiguity": {
+    "files": {
+      "main.py": "import util\nimport absent\n",
+      "util.py": "x=1",
+      "src/util.py": "y=2"
+    },
+    "expected": [
+      "unresolved main.py:1 Ambiguous target",
+      "unresolved main.py:2 External or missing module"
+    ]
+  },
+  "cycle-evidence": {
+    "files": {
+      "a.ts": "import './b'",
+      "b.ts": "import './a'",
+      "caller.ts": "import './a'"
+    },
+    "expected": [
+      "link a.ts:1 b.ts",
+      "link b.ts:1 a.ts",
+      "link caller.ts:1 a.ts",
+      "cycle a.ts:1 a.ts · b.ts"
+    ]
+  },
+  "static-noise": {
+    "files": {
+      "noise.ts": "// fetch('/wrong')\nconst s=\"process.env.WRONG\"\nconst x = obj.fetch('/wrong')\nconst t = 'SECRET_MARKER'",
+      "notes.md": "React FastAPI Express",
+      "credentials.py": "import os\nos.getenv('SECRET_MARKER')"
+    },
+    "expected": []
+  }
+}

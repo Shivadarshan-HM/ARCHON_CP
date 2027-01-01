@@ -1,5 +1,43 @@
 # ARCHON
 
+Explore a public GitHub repository, ZIP or project folder in your browser. Follow internal imports, inspect definitions and check source evidence in a temporary session. GitHub mode contacts GitHub directly. Local projects stay on the device.
+
+## Browser quickstart
+
+The local home page opens the ARCHON introduction. Choose **Analyze a repo** to enter the workspace, or go straight to `/index.html` for the local-only launcher. The standalone [landing page](frontend/browser/landing.html) uses the supplied remote CloudFront video and poster and the Sora font from Google. The analyzer loads none of these assets.
+
+Use Node.js 20.20.2 or a compatible newer release and npm. Run these commands from the repository root in a fresh checkout.
+
+```powershell
+npm run setup:browser
+npm run dev
+```
+
+Open http://127.0.0.1:5173/. The setup command installs the two locked dependency trees in phase1 and frontend. It replaces existing node_modules in those directories, so skip it when the dependencies are already installed. Development rebuilds browser source changes. Refresh the page to load a new build.
+
+For a production-style preview, run `npm run build` and `npm run preview`, then open http://127.0.0.1:4180/. Serve only **frontend/browser/dist** from the site root. The launcher and local analysis need no login, database, API key, queue or application server. A static HTTP origin is required for workers and WebAssembly. The build does not provide an offline service worker.
+
+Try [the example ZIP](phase1/example.zip). Reload or clear to discard the current project. Old workspace links offer to reopen the input. Saved backend snapshots are not imported. [Browser guide](frontend/browser/README.md) · [Phase 7 verification](docs/PHASE7_STATIC_RUNTIME.md)
+
+## Final verification and privacy
+
+Run `npm run test:final` with the browser dependencies installed and Chrome available. This builds the static app, runs the browser unit tests, checks privacy with synthetic input and verifies a clean build without service settings. Use `npm run test:privacy` to check an existing build. See the [Phase 32 report](docs/PHASE32_FINAL_REPORT.md) for the extended test matrix and limitations.
+
+Use a local ZIP or folder to keep the analysis on your device. Public GitHub mode sends repository requests to GitHub when you submit a URL. ARCHON keeps the current analysis in memory. Clear session or reload to discard it. Copies and downloaded reports you choose to save remain under your control. Review them before sharing. Optional local AI may require a browser-managed model download.
+
+## Contributor walkthrough
+
+Open the [parcel demo ZIP](docs/parcel-demo.zip) with **Choose ZIP**. Follow the [illustrated walkthrough](docs/CONTRIBUTOR_DEMO.md) to trace a delivery estimate from its API route to the affected test and export your findings. Use **Jump to** and **Go** to move between workspace sections.
+
+## Legacy reference
+
+The previous application is still available from frontend using `npm run dev:legacy`, `npm run build:legacy` and `npm run preview:legacy`. It has separate service and environment requirements. Its build output stays in frontend/dist. The historical instructions below belong to that implementation. Use the explicit legacy scripts in place of its old frontend commands.
+
+<details>
+<summary>Original project notes and backend setup</summary>
+
+# ARCHON
+
 ARCHON will analyze public GitHub repositories and generate technical
 documentation with AI. This repository currently contains only the initial
 frontend and backend setup; analysis, cloning, authentication, and document
@@ -110,3 +148,5 @@ Invoke-WebRequest "http://localhost:8000/api/documentation/$($result.id)/downloa
 Generated documents and repository analysis metadata are stored in SQLite.
 Automated tests mock Gemini and do not consume API quota. A real generation
 requires a valid key and is not claimed by this setup documentation.
+
+</details>

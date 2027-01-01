@@ -178,3 +178,131 @@ class BaseDatabaseAdapter(ABC):
     def get_workspace(self, user_id: Any) -> dict[str, Any] | None:
         """Retrieve existing personal workspace for the user if it exists."""
         pass
+
+    @abstractmethod
+    def create_or_get_job(
+        self,
+        job_id: str,
+        user_id: Any,
+        job_type: str,
+        dedupe_key: str,
+        payload: dict[str, Any],
+        max_attempts: int = 3,
+    ) -> tuple[dict[str, Any], bool]:
+        pass
+
+    @abstractmethod
+    def get_job(self, job_id: str, user_id: Any) -> dict[str, Any] | None:
+        pass
+
+    @abstractmethod
+    def get_job_internal(self, job_id: str) -> dict[str, Any] | None:
+        pass
+
+    @abstractmethod
+    def list_jobs(self, user_id: Any, limit: int = 50) -> list[dict[str, Any]]:
+        pass
+
+    @abstractmethod
+    def update_job(
+        self,
+        job_id: str,
+        *,
+        status: str | None = None,
+        progress: int | None = None,
+        stage: str | None = None,
+        result: dict[str, Any] | None = None,
+        error: str | None = None,
+        attempts: int | None = None,
+        expected_lease_token: str | None = None,
+        lease_token: str | None = None,
+    ) -> dict[str, Any] | None:
+        pass
+
+    @abstractmethod
+    def acquire_job_lease(self, job_id: str, lease_token: str) -> dict[str, Any] | None:
+        pass
+
+    @abstractmethod
+    def list_stale_active_jobs(self, stale_before: Any) -> list[dict[str, Any]]:
+        pass
+
+    @abstractmethod
+    def delete_repository_data(self, repository_id: str, user_id: Any) -> dict[str, int]:
+        pass
+
+    @abstractmethod
+    def delete_snapshot(self, repository_id: str, snapshot_id: str, user_id: Any) -> bool:
+        pass
+
+    @abstractmethod
+    def delete_documentation(self, document_id: str, user_id: Any) -> bool:
+        pass
+
+    @abstractmethod
+    def delete_workspace_data(self, user_id: Any) -> dict[str, int]:
+        pass
+
+    @abstractmethod
+    def save_github_oauth_state(self, state: str, user_id: Any, expires_at: Any) -> None:
+        pass
+
+    @abstractmethod
+    def consume_github_oauth_state(self, state: str, user_id: Any) -> bool:
+        pass
+
+    @abstractmethod
+    def save_github_token(
+        self,
+        user_id: Any,
+        encrypted_token: str,
+        github_login: str | None = None,
+        scope: str | None = None,
+    ) -> None:
+        pass
+
+    @abstractmethod
+    def get_github_token(self, user_id: Any) -> dict[str, Any] | None:
+        pass
+
+    @abstractmethod
+    def delete_github_token(self, user_id: Any) -> bool:
+        pass
+
+    @abstractmethod
+    def record_usage_event(
+        self,
+        *,
+        event_id: str,
+        user_id: Any,
+        operation: str,
+        status: str,
+        idempotency_key: str,
+        repository_id: str | None = None,
+        input_tokens: int = 0,
+        output_tokens: int = 0,
+        duration_ms: int = 0,
+    ) -> bool:
+        pass
+
+    @abstractmethod
+    def get_usage_summary(self, user_id: Any, recent_limit: int = 20) -> dict[str, Any]:
+        pass
+
+    @abstractmethod
+    def reserve_monthly_quota(
+        self, user_id: Any, operation: str, month_key: str, limit: int
+    ) -> tuple[bool, int]:
+        pass
+
+    @abstractmethod
+    def release_monthly_quota(
+        self, user_id: Any, operation: str, month_key: str
+    ) -> int:
+        pass
+
+    @abstractmethod
+    def get_monthly_quota_usage(
+        self, user_id: Any, operation: str, month_key: str
+    ) -> int:
+        pass
