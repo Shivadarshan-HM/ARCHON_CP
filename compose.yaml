@@ -1,4 +1,3 @@
-
 services:
   postgres:
     image: postgres:17
@@ -22,5 +21,73 @@ services:
       timeout: 5s
       retries: 10
 
+  redis:
+    image: redis:7-alpine
+    container_name: archon-redis
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - archon_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: archon-api
+    restart: unless-stopped
+    profiles: ["app"]
+    env_file:
+      - ./backend/.env
+    environment:
+      DATABASE_URL: postgresql+psycopg://archon:${POSTGRES_PASSWORD:-archon_dev_password}@postgres:5432/archon
+      POSTGRES_DATABASE_URL: postgresql+psycopg://archon:${POSTGRES_PASSWORD:-archon_dev_password}@postgres:5432/archon
+      REDIS_URL: redis://redis:6379/0
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request, sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health/ready', timeout=3).status == 200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: archon-worker
+    restart: unless-stopped
+    profiles: ["app"]
+    command: ["python", "-m", "app.worker"]
+    env_file:
+      - ./backend/.env
+    environment:
+      DATABASE_URL: postgresql+psycopg://archon:${POSTGRES_PASSWORD:-archon_dev_password}@postgres:5432/archon
+      POSTGRES_DATABASE_URL: postgresql+psycopg://archon:${POSTGRES_PASSWORD:-archon_dev_password}@postgres:5432/archon
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import redis, os, sys; sys.exit(0 if redis.Redis.from_url(os.environ['REDIS_URL'], socket_connect_timeout=2).ping() else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
 volumes:
   archon_pgdata:
+  archon_redisdata:

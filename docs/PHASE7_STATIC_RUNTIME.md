@@ -1,0 +1,39 @@
+# Phase 7 — Static browser runtime
+
+**Complete. Phase 8 has not started.** The [migration gate](BROWSER_MIGRATION_PLAN.md) calls for a fresh static build with no required API, authentication, database or queue, no hosted key or persisted project, and a way to reopen old links. This report covers the browser runtime and its default commands. It does not decommission infrastructure or migrate existing accounts or server data.
+
+## Launch and behavior
+
+The root and frontend npm commands now select the browser entry. In an existing installation, use `npm run dev` for http://127.0.0.1:5173/ or `npm run build` followed by `npm run preview` for http://127.0.0.1:4180/. See the [setup and test guide](../frontend/browser/README.md) for clean checkout instructions.
+
+The application opens the repository picker directly. There is no login flow, account dashboard, callback exchange, saved-history lookup, AI provider call, queue polling or ARCHON backend request in the new entry. ZIP and folder analysis load only static files. Public repository mode intentionally uses anonymous GitHub access after submission. GitHub limits still apply. Session clearing, replacement or reload releases the active analysis. A legacy workspace link presents the same input choices and an explanation, without restoring an old snapshot. Account and callback links are converted to the root URL and any query or fragment is removed. The initial navigation path and query can still reach the static host. No project or credential is placed into the replacement history state.
+
+## Build and hosting
+
+The production folder is **frontend/browser/dist**. It contains one HTML file, one stylesheet, three browser scripts and five local WASM files. No application API, Node process, Python runtime or remote font/CDN is needed by the delivered client. The included local Node tools build assets and serve files for development and testing. Static HTTP hosting with the correct WASM MIME type is required. This phase adds no service worker or persistent offline cache.
+
+The build runs strict TypeScript checks, limits bundled inputs to the browser code, specific shared parser files and approved runtime libraries, rejects unrelated files in the output directory and validates imports before writing JavaScript. The same browser source builds from the repository root and frontend directory. The static preview serves a fixed file list and known page routes, returns 404 for unrecognized requests, and sends a restrictive content security policy and no-referrer header. The checked-in frontend Vercel configuration selects this output with route rewrites and equivalent headers. It needs access to the sibling phase1 directory. No cloud deployment or remote configuration change was performed.
+
+## Verification
+
+| Test | Observed outcome |
+| --- | --- |
+| Isolated builds | Chrome and Edge runs built from a temporary directory containing browser source, shared parser files, API type declarations and a minimal subset of installed build dependencies. No backend, legacy app, Supabase client, Axios, Vite or account configuration was present. Static files were byte-identical in the clean run and a second build with synthetic service variables and an environment file. |
+| Dependency guard | The final Edge run inserted a synthetic legacy module in the disposable copy only. The build rejected it and the previously verified main bundle remained byte-identical. The earlier Chrome isolation run preceded this extra check. |
+| Service isolation | Browser tests blocked unexpected destinations, allowed only expected local requests and inspected WebSockets. Chrome 159 and Edge 159 analyzed seven local example files, opened an import line, cleared the project, and recovered from a simulated GitHub 403. No unexpected browser requests or uncaught page errors were recorded. Account, API and database services were absent from the staged build. No running user services had to be stopped. |
+| Stale links | Login, signup, recovery, reset fragment, GitHub callback, auth callback, dashboard history, root query and nested workspace routes reopened the launcher without auto-submission. The test checked canonical URL, empty GitHub input and absence of the synthetic token in rendered text. |
+| Persistence | A second tab and reload started empty. Checks found no application cookies, local or session storage, IndexedDB databases, Cache Storage entries or retained history state in the clean browser contexts. Existing users' legacy browser storage was not erased. |
+| Explicit network boundary | Selecting a quick example filled the input without an outbound call. Submission made one intercepted request for the chosen public repository. The denial message allowed a local retry. Live GitHub retrieval was outside this isolation check. |
+| Regression | All 26 browser loader/session tests and 17 existing frontend tests passed. Chrome and Edge passed the four accuracy, inputs, evidence and workspace suites. Both matched the 11 new exact cases, all 55 original positives and all 16 exclusions. Tests covered 375 CSS pixels, ZIP/folder parity, worker cleanup, source links and cancellation. |
+| Entry points | Root build passed, development smoke test served HTML, JS and WASM at 5173. Preview served the root, nested workspace, callback, worker and WASM at 4180. The development watcher was stopped after verification. Offline npm ci dry runs succeeded on copies of both lockfile pairs. A fresh registry download was not performed. |
+
+Testing found a directory resolution error when launching the bundler from the repository root. Setting its absolute working directory fixed it. The Windows sandbox initially prevented Node from inspecting the temporary directory's parent. The isolated runs were repeated with approved access. The first preview probe ran before startup completed. Subsequent checks returned HTTP 200.
+
+## Files and preservation
+
+- Added frontend/browser/dev.mjs, static.mjs and runtime.check.mjs for rebuilds, shared static policy and isolated checks. Added frontend/src/browser/RepositoryForm.tsx and normalizeEntry.ts for a standalone public URL form and safe recovery. Added this report.
+- Updated root package.json and README.md, frontend/package.json and vercel.json, frontend/browser/build.mjs, index.html, serve.mjs and README.md, frontend/src/browser/main.tsx and engine/browserAnalysis.ts. The original root README text remains in a historical section.
+- The original Vite entry and services are preserved for comparison. Run dev:legacy, build:legacy or preview:legacy from frontend with npm run. Their own requirements and existing limitations still apply. Shared development installs may include clients used only by the legacy app. The static artifact excludes those clients. No production build or live backend test of the legacy deployment is claimed.
+- The ignored private archive backups/phase7-before/workspace.zip has SHA-256 98529c8ec203eeea87cc64c0baf467e6b7effcc47c3ccb0192cf42735d55bafb. It contains 280 tracked and non-ignored files. Ignored credentials, databases, caches, dependencies, prior builds and service data are outside the archive. Extract into a separate empty directory for comparison. Final byte verification found 270 unchanged originals, 10 intended edits, six additions and zero deletions. Git HEAD remained 036c5ccd63fccce195ee63e0523226ab40461cdd on codex/browser-migration with nothing staged. No locks, packages, database migrations or deployments were added.
+
+The preview targets an origin-root deployment. Hosts must rewrite stale page paths to index.html. Browser tests used Windows desktop Chromium engines. Safari, Firefox, physical mobile devices, real hosting rewrites and offline cold start without a static host were outside scope. The architecture-first visualization remains a later phase.

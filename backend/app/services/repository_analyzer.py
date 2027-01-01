@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import io
 import json
 import os
 import tempfile
+import threading
 import zipfile
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 from app.services.github_service import (
     GitHubRepository,
     GitHubService,
@@ -78,8 +81,31 @@ def classify_file(path: Path) -> tuple[str, str | None]:
     return "other", None
 
 
-def safe_extract(archive: bytes, destination: Path) -> None:
-    with zipfile.ZipFile(__import__("io").BytesIO(archive)) as zip_file:
+_CONCURRENCY_LOCK = threading.Lock()
+_CONCURRENCY_SEMAPHORE: threading.BoundedSemaphore | None = None
+_CONCURRENCY_LIMIT: int = 0
+
+
+@contextmanager
+def bounded_analysis_slot(max_concurrent: int = 4) -> Iterator[None]:
+    """Bounds concurrent archive extraction/parsing to prevent memory exhaustion."""
+    global _CONCURRENCY_SEMAPHORE, _CONCURRENCY_LIMIT
+    limit = max(1, max_concurrent)
+    with _CONCURRENCY_LOCK:
+        if _CONCURRENCY_SEMAPHORE is None or _CONCURRENCY_LIMIT != limit:
+            _CONCURRENCY_SEMAPHORE = threading.BoundedSemaphore(limit)
+            _CONCURRENCY_LIMIT = limit
+        sem = _CONCURRENCY_SEMAPHORE
+    sem.acquire()
+    try:
+        yield
+    finally:
+        sem.release()
+
+
+def safe_extract(archive: bytes | Path, destination: Path) -> None:
+    zip_source: Any = archive if isinstance(archive, Path) else io.BytesIO(archive)
+    with zipfile.ZipFile(zip_source) as zip_file:
         entries = []
         for entry in zip_file.infolist():
             if entry.is_dir():
@@ -134,22 +160,26 @@ def traverse_repository(root: Path) -> tuple[list[RepositoryFile], list[str], in
 
 def analyze_repository(
     repository: GitHubRepository,
-    archive: bytes,
+    archive: bytes | Path,
     languages: dict[str, int],
     file_cache: Any | None = None,
     user_id: Any = None,
+    max_concurrent: int | None = None,
 ) -> RepositoryMetadata:
     from datetime import datetime, timezone
+    from app.config import get_settings
 
-    with tempfile.TemporaryDirectory(prefix="archon-repository-") as directory:
-        root = Path(directory)
-        safe_extract(archive, root)
-        extracted_roots = [path for path in root.iterdir() if path.is_dir()]
-        scan_root = extracted_roots[0] if len(extracted_roots) == 1 else root
-        files, directories, total_size = traverse_repository(scan_root)
-        intelligence = analyze_source_tree(
-            scan_root, files, repository.full_name, file_cache=file_cache, user_id=user_id
-        )
+    limit = max_concurrent if max_concurrent is not None else get_settings().analysis_max_concurrency
+    with bounded_analysis_slot(limit):
+        with tempfile.TemporaryDirectory(prefix="archon-repository-") as directory:
+            root = Path(directory)
+            safe_extract(archive, root)
+            extracted_roots = [path for path in root.iterdir() if path.is_dir()]
+            scan_root = extracted_roots[0] if len(extracted_roots) == 1 else root
+            files, directories, total_size = traverse_repository(scan_root)
+            intelligence = analyze_source_tree(
+                scan_root, files, repository.full_name, file_cache=file_cache, user_id=user_id
+            )
     important = [
         item.path for item in files
         if Path(item.path).name.lower() in CONFIGURATION_FILES

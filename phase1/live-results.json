@@ -1,0 +1,78 @@
+{
+  "browser": "159.0.8154.112",
+  "channel": "chrome",
+  "cpu": "13th Gen Intel(R) Core(TM) i5-13420H",
+  "threads": 12,
+  "ramGiB": 16,
+  "checks": [
+    "no unexpected origins or page errors"
+  ],
+  "fixtures": {},
+  "benchmarks": [],
+  "live": [
+    {
+      "name": "pypa/sampleproject",
+      "commit": "621e4974ca25ce531773def586ba3ed8e736b3fc",
+      "warning": "ZIP unavailable. GitHub tree fallback reads at most 20 eligible files.",
+      "partial": false,
+      "listed": 12,
+      "bytes": 27045,
+      "eligible": 5,
+      "fetched": 5,
+      "files": 5,
+      "edges": 1,
+      "unknown": 3,
+      "issues": {},
+      "initMs": 229.29999995231628,
+      "parseMs": 106.40000003576279,
+      "transferStart": 1797917784069.5,
+      "transferMs": 2.800048828125,
+      "elapsedMs": 5043.299999952316,
+      "requests": 9,
+      "zip": {
+        "bytes": 10342,
+        "listed": 12,
+        "eligible": 5,
+        "parsed": 5,
+        "sameGraph": true
+      }
+    },
+    {
+      "name": "sindresorhus/is",
+      "commit": "e9c026c611c1160eaad50da00be4e676b626018f",
+      "warning": "ZIP unavailable. GitHub tree fallback reads at most 20 eligible files.",
+      "partial": false,
+      "listed": 18,
+      "bytes": 183193,
+      "eligible": 5,
+      "fetched": 5,
+      "files": 5,
+      "edges": 6,
+      "unknown": 13,
+      "issues": {},
+      "initMs": 232.80000001192093,
+      "parseMs": 734.5999999642372,
+      "transferStart": 1797917792271.5,
+      "transferMs": 1.10009765625,
+      "elapsedMs": 5177.5,
+      "requests": 9,
+      "zip": {
+        "bytes": 979000,
+        "listed": 18,
+        "eligible": 5,
+        "parsed": 5,
+        "sameGraph": true
+      }
+    }
+  ],
+  "networkFailures": [
+    [
+      "https://codeload.github.com/pypa/sampleproject/zip/621e4974ca25ce531773def586ba3ed8e736b3fc",
+      "net::ERR_FAILED"
+    ],
+    [
+      "https://codeload.github.com/sindresorhus/is/zip/e9c026c611c1160eaad50da00be4e676b626018f",
+      "net::ERR_FAILED"
+    ]
+  ]
+}

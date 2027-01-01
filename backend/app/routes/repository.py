@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from pathlib import PurePosixPath
+import time
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -26,12 +27,14 @@ from app.schemas.repository import (
     RepositoryMetadata,
     RepositoryStructure,
 )
-from app.services.ask_archon import AskGenerationError, answer_question, extract_source_snapshot
+from app.services.ask_archon import AskGenerationError, answer_question, extract_source_snapshot, get_last_ask_usage
+from app.services.bounded_cache import BoundedTTLCache
 from app.services.documentation_store import DocumentationStore
 from app.services.documentation_synthesis import (
     DOCUMENTATION_CACHE_VERSION,
     archive_fingerprint,
 )
+from app.services.github_oauth import GitHubOAuthError
 from app.services.github_service import (
     GitHubService,
     InvalidRepositoryUrlError,
@@ -39,72 +42,117 @@ from app.services.github_service import (
     RepositoryNotFoundError,
     RepositoryTooLargeError,
 )
+from app.services.quota_service import quota_reservation_context
+from app.services.rate_limiter import enforce_ip_rate_limit, enforce_user_rate_limit
 from app.services.repository_analyzer import analyze_repository
+from app.services.repository_pipeline import run_repository_analysis_pipeline
 
 router = APIRouter(prefix="/api/repository", tags=["repository"])
-_analyses: dict[tuple[UUID, str], RepositoryMetadata] = {}
-_github = GitHubService(github_token=get_settings().github_token)
-_analysis_store = DocumentationStore(get_settings().database_url)
+_settings = get_settings()
+_analyses: BoundedTTLCache = BoundedTTLCache(
+    max_entries=_settings.analysis_cache_max_entries,
+    ttl_seconds=_settings.analysis_cache_ttl_seconds,
+)
+_github = GitHubService(github_token=_settings.github_token)
+_analysis_store = DocumentationStore.from_settings(_settings)
 
 
 @router.post(
     "/analyze",
     response_model=RepositoryAnalysisResponse,
-    responses={400: {"model": ErrorResponse}, 404: {"model": ErrorResponse}, 413: {"model": ErrorResponse}, 502: {"model": ErrorResponse}},
+    dependencies=[Depends(enforce_ip_rate_limit("analyze"))],
+    responses={400: {"model": ErrorResponse}, 404: {"model": ErrorResponse}, 413: {"model": ErrorResponse}, 429: {"model": ErrorResponse}, 502: {"model": ErrorResponse}},
 )
 def analyze(
     request: RepositoryAnalyzeRequest,
-    user: UserContext = Depends(get_current_user),
+    user: UserContext = Depends(enforce_user_rate_limit("analyze")),
 ) -> RepositoryAnalysisResponse:
-    if not isinstance(user, UserContext):
-        user = UserContext(id=UUID("00000000-0000-0000-0000-000000000001"), email="developer@archon.ai")
-    snapshot = None
-    try:
-        repository = _github.fetch_repository(str(request.url))
-        languages = _github.fetch_languages(repository)
-        archive = _github.download_archive(repository)
-        fingerprint = archive_fingerprint(archive)
-        snapshot = _analysis_store.get_repository_snapshot(
-            repository.full_name, fingerprint, user_id=user.id
+    if not isinstance(user, UserContext) or not isinstance(user.id, UUID):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Valid authenticated user context is required.",
+            headers={"WWW-Authenticate": "Bearer"},
         )
-        if snapshot is not None:
-            metadata = RepositoryMetadata.model_validate(snapshot["metadata"])
-            if metadata.intelligence is not None:
-                metadata.intelligence.analysis_cache = AnalysisCacheStats(
-                    parser_version=metadata.intelligence.analysis_cache.parser_version,
-                    enabled=True,
-                    snapshot_hit=True,
-                    cache_hits=len(metadata.intelligence.source_analysis),
-                    cache_misses=0,
-                )
-            metadata.analyzed_at = datetime.now(timezone.utc)
-        else:
-            metadata = analyze_repository(
-                repository, archive, languages, file_cache=_analysis_store, user_id=user.id
-            )
-    except InvalidRepositoryUrlError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-    except RepositoryNotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    except RepositoryTooLargeError as exc:
-        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail=str(exc)) from exc
-    except RepositoryNetworkError as exc:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
-
-    snapshot_id = str(uuid4())
-    metadata.snapshot_id = snapshot_id
-    metadata.snapshot_fingerprint = fingerprint
-    metadata.commit_sha = getattr(repository, "commit_sha", None)
-    _analyses[(user.id, metadata.id)] = metadata
-    _analysis_store.save_analysis(metadata.id, metadata.model_dump(mode="json"), user_id=user.id)
-    source_files = snapshot["source_files"] if snapshot is not None else extract_source_snapshot(archive)
-    _analysis_store.save_repository_snapshot(
-        metadata.id,
-        fingerprint,
-        metadata.model_dump(mode="json"),
-        source_files,
-        snapshot_id=snapshot_id,
+    started = time.perf_counter()
+    event_key = str(uuid4())
+    with quota_reservation_context(
+        _analysis_store,
         user_id=user.id,
+        operation="analyze",
+        settings=get_settings(),
+    ) as reservation:
+        try:
+            metadata = run_repository_analysis_pipeline(
+                str(request.url),
+                user_id=user.id,
+                store=_analysis_store,
+                github=_github,
+                analysis_cache=_analyses,
+            )
+        except InvalidRepositoryUrlError as exc:
+            _analysis_store.record_usage_event(
+                event_id=str(uuid4()),
+                user_id=user.id,
+                operation="analyze",
+                status="failed",
+                idempotency_key=event_key,
+                repository_id=str(request.url),
+                duration_ms=int((time.perf_counter() - started) * 1000),
+            )
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        except GitHubOAuthError as exc:
+            _analysis_store.record_usage_event(
+                event_id=str(uuid4()),
+                user_id=user.id,
+                operation="analyze",
+                status="failed",
+                idempotency_key=event_key,
+                repository_id=str(request.url),
+                duration_ms=int((time.perf_counter() - started) * 1000),
+            )
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+        except RepositoryNotFoundError as exc:
+            _analysis_store.record_usage_event(
+                event_id=str(uuid4()),
+                user_id=user.id,
+                operation="analyze",
+                status="failed",
+                idempotency_key=event_key,
+                repository_id=str(request.url),
+                duration_ms=int((time.perf_counter() - started) * 1000),
+            )
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+        except RepositoryTooLargeError as exc:
+            _analysis_store.record_usage_event(
+                event_id=str(uuid4()),
+                user_id=user.id,
+                operation="analyze",
+                status="failed",
+                idempotency_key=event_key,
+                repository_id=str(request.url),
+                duration_ms=int((time.perf_counter() - started) * 1000),
+            )
+            raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail=str(exc)) from exc
+        except RepositoryNetworkError as exc:
+            _analysis_store.record_usage_event(
+                event_id=str(uuid4()),
+                user_id=user.id,
+                operation="analyze",
+                status="failed",
+                idempotency_key=event_key,
+                repository_id=str(request.url),
+                duration_ms=int((time.perf_counter() - started) * 1000),
+            )
+            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+        reservation.commit()
+    _analysis_store.record_usage_event(
+        event_id=str(uuid4()),
+        user_id=user.id,
+        operation="analyze",
+        status="completed",
+        idempotency_key=event_key,
+        repository_id=metadata.full_name,
+        duration_ms=int((time.perf_counter() - started) * 1000),
     )
     return RepositoryAnalysisResponse(repository=metadata)
 
@@ -444,12 +492,13 @@ def get_deployment_graph(
 @router.post(
     "/{repository_id}/ask",
     response_model=AskArchonResponse,
-    responses={400: {"model": ErrorResponse}, 404: {"model": ErrorResponse}, 502: {"model": ErrorResponse}, 503: {"model": ErrorResponse}},
+    dependencies=[Depends(enforce_ip_rate_limit("ask"))],
+    responses={400: {"model": ErrorResponse}, 404: {"model": ErrorResponse}, 429: {"model": ErrorResponse}, 502: {"model": ErrorResponse}, 503: {"model": ErrorResponse}},
 )
 def ask(
     repository_id: str,
     request: AskArchonRequest,
-    user: UserContext = Depends(get_current_user),
+    user: UserContext = Depends(enforce_user_rate_limit("ask")),
 ) -> AskArchonResponse:
     metadata = _get_metadata(repository_id, user.id)
     return _ask_metadata(metadata, request, user.id)
@@ -458,13 +507,14 @@ def ask(
 @router.post(
     "/{owner}/{repository}/ask",
     response_model=AskArchonResponse,
-    responses={400: {"model": ErrorResponse}, 404: {"model": ErrorResponse}, 502: {"model": ErrorResponse}, 503: {"model": ErrorResponse}},
+    dependencies=[Depends(enforce_ip_rate_limit("ask"))],
+    responses={400: {"model": ErrorResponse}, 404: {"model": ErrorResponse}, 429: {"model": ErrorResponse}, 502: {"model": ErrorResponse}, 503: {"model": ErrorResponse}},
 )
 def ask_by_name(
     owner: str,
     repository: str,
     request: AskArchonRequest,
-    user: UserContext = Depends(get_current_user),
+    user: UserContext = Depends(enforce_user_rate_limit("ask")),
 ) -> AskArchonResponse:
     return _ask_metadata(_get_metadata(f"{owner}/{repository}", user.id), request, user.id)
 
@@ -487,22 +537,53 @@ def _ask_metadata(
             status_code=404,
             detail="No analyzed source snapshot is available. Analyze the repository again before asking questions.",
         )
-    try:
-        snapshot_metadata = RepositoryMetadata.model_validate(snapshot["metadata"])
-        if snapshot_metadata.intelligence is None:
-            raise HTTPException(status_code=404, detail="Repository intelligence was not found in the source snapshot.")
-        return answer_question(
-            snapshot_metadata,
-            snapshot_metadata.intelligence,
-            request.question,
-            snapshot["source_files"],
-            get_settings(),
-        )
-    except AskGenerationError as exc:
-        code = 503 if "not configured" in str(exc) else 502
-        raise HTTPException(status_code=code, detail=str(exc)) from exc
-    except (InvalidRepositoryUrlError, RepositoryNotFoundError) as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    started = time.perf_counter()
+    event_key = str(uuid4())
+    with quota_reservation_context(
+        _analysis_store,
+        user_id=user_id,
+        operation="ask",
+        settings=get_settings(),
+    ) as reservation:
+        try:
+            snapshot_metadata = RepositoryMetadata.model_validate(snapshot["metadata"])
+            if snapshot_metadata.intelligence is None:
+                raise HTTPException(status_code=404, detail="Repository intelligence was not found in the source snapshot.")
+            result = answer_question(
+                snapshot_metadata,
+                snapshot_metadata.intelligence,
+                request.question,
+                snapshot["source_files"],
+                get_settings(),
+            )
+            reservation.commit()
+        except AskGenerationError as exc:
+            _analysis_store.record_usage_event(
+                event_id=str(uuid4()),
+                user_id=user_id,
+                operation="ask",
+                status="failed",
+                idempotency_key=event_key,
+                repository_id=metadata.full_name,
+                duration_ms=int((time.perf_counter() - started) * 1000),
+            )
+            code = 503 if "not configured" in str(exc) else 502
+            raise HTTPException(status_code=code, detail=str(exc)) from exc
+        except (InvalidRepositoryUrlError, RepositoryNotFoundError) as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+    in_tok, out_tok = get_last_ask_usage()
+    _analysis_store.record_usage_event(
+        event_id=str(uuid4()),
+        user_id=user_id,
+        operation="ask",
+        status="completed",
+        idempotency_key=event_key,
+        repository_id=metadata.full_name,
+        input_tokens=in_tok,
+        output_tokens=out_tok,
+        duration_ms=int((time.perf_counter() - started) * 1000),
+    )
+    return result
 
 
 @router.get("/{owner}/{repository}/knowledge-graph", response_model=KnowledgeGraph)
@@ -530,3 +611,55 @@ def get_repository_context_by_name(
     user: UserContext = Depends(get_current_user),
 ) -> RepositoryContext:
     return _context(f"{owner}/{repository}", user.id)
+
+
+@router.delete("/{owner}/{repository}/snapshots/{snapshot_id}")
+def delete_snapshot_by_name(
+    owner: str,
+    repository: str,
+    snapshot_id: str,
+    user: UserContext = Depends(get_current_user),
+) -> dict[str, Any]:
+    repo_id = f"{owner}/{repository}"
+    if not _analysis_store.delete_snapshot(repo_id, snapshot_id, user_id=user.id):
+        raise HTTPException(status_code=404, detail="Repository snapshot was not found.")
+    _analyses.pop((user.id, repo_id), None)
+    return {"deleted": True, "repository_id": repo_id, "snapshot_id": snapshot_id}
+
+
+@router.delete("/{repository_id}/snapshots/{snapshot_id}")
+def delete_snapshot_by_id(
+    repository_id: str,
+    snapshot_id: str,
+    user: UserContext = Depends(get_current_user),
+) -> dict[str, Any]:
+    if not _analysis_store.delete_snapshot(repository_id, snapshot_id, user_id=user.id):
+        raise HTTPException(status_code=404, detail="Repository snapshot was not found.")
+    _analyses.pop((user.id, repository_id), None)
+    return {"deleted": True, "repository_id": repository_id, "snapshot_id": snapshot_id}
+
+
+@router.delete("/{owner}/{repository}")
+def delete_repository_by_name(
+    owner: str,
+    repository: str,
+    user: UserContext = Depends(get_current_user),
+) -> dict[str, Any]:
+    repo_id = f"{owner}/{repository}"
+    counts = _analysis_store.delete_repository_data(repo_id, user_id=user.id)
+    _analyses.pop((user.id, repo_id), None)
+    if sum(counts.values()) == 0:
+        raise HTTPException(status_code=404, detail="Repository data was not found.")
+    return {"deleted": True, "repository_id": repo_id, **counts}
+
+
+@router.delete("/{repository_id}")
+def delete_repository_by_id(
+    repository_id: str,
+    user: UserContext = Depends(get_current_user),
+) -> dict[str, Any]:
+    counts = _analysis_store.delete_repository_data(repository_id, user_id=user.id)
+    _analyses.pop((user.id, repository_id), None)
+    if sum(counts.values()) == 0:
+        raise HTTPException(status_code=404, detail="Repository data was not found.")
+    return {"deleted": True, "repository_id": repository_id, **counts}

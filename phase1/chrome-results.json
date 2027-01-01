@@ -1,0 +1,198 @@
+{
+  "browser": "159.0.8154.112",
+  "channel": "chrome",
+  "cpu": "13th Gen Intel(R) Core(TM) i5-13420H",
+  "threads": 12,
+  "ramGiB": 16,
+  "checks": [
+    "11 Phase 0 fixtures, symbols, directed imports, source lines and inspector",
+    "mixed archive, relative paths, ignored dependencies, malformed, oversized, binary, UTF-8 and inert inputs",
+    "symlinks skipped without following and src-layout import resolved",
+    "ambiguous link suppressed and unsupported-only project clears graph",
+    "stored ZIP, bad CRC, invalid ZIP, unsafe paths and file-count cap",
+    "invalid GitHub hosts, credentials, paths and segments rejected",
+    "375px layout, clear, reload and no persistent app storage",
+    "cancel active 5,000-file worker and immediately replace input",
+    "all five synthetic sizes, exact chain counts",
+    "only local static GET requests during ZIP analysis",
+    "controlled 403, 404, ZIP failure, truncated tree, 20-file limit and interrupted blob requests",
+    "no unexpected origins or page errors"
+  ],
+  "fixtures": {
+    "python": {
+      "parsed": 2,
+      "expected": 4,
+      "links": [
+        "main.py:1 -> pricing.py"
+      ]
+    },
+    "fastapi": {
+      "parsed": 1,
+      "expected": 1,
+      "links": []
+    },
+    "react": {
+      "parsed": 2,
+      "expected": 3,
+      "links": [
+        "src/App.tsx:1 -> src/Label.tsx"
+      ]
+    },
+    "typescript": {
+      "parsed": 2,
+      "expected": 3,
+      "links": [
+        "index.ts:1 -> math.ts"
+      ]
+    },
+    "express": {
+      "parsed": 1,
+      "expected": 1,
+      "links": []
+    },
+    "monorepo": {
+      "parsed": 2,
+      "expected": 2,
+      "links": []
+    },
+    "database": {
+      "parsed": 1,
+      "expected": 2,
+      "links": []
+    },
+    "ml": {
+      "parsed": 2,
+      "expected": 4,
+      "links": [
+        "train.py:2 -> model.py"
+      ]
+    },
+    "no-manifest": {
+      "parsed": 1,
+      "expected": 1,
+      "links": []
+    },
+    "cycle": {
+      "parsed": 2,
+      "expected": 4,
+      "links": [
+        "a.py:1 -> b.py",
+        "b.py:1 -> a.py"
+      ]
+    },
+    "configuration": {
+      "parsed": 1,
+      "expected": 1,
+      "links": []
+    }
+  },
+  "benchmarks": [
+    {
+      "name": "fixture.zip",
+      "partial": false,
+      "listed": 10,
+      "bytes": 1572,
+      "eligible": 10,
+      "fetched": 10,
+      "files": 10,
+      "edges": 8,
+      "unknown": 0,
+      "issues": {},
+      "initMs": 162.8,
+      "parseMs": 49.9,
+      "transferStart": 1797917741887.8,
+      "transferMs": 1.3,
+      "elapsedMs": 315.2,
+      "maxHeartbeatGapMs": 39.8,
+      "mainHeap": 20502862
+    },
+    {
+      "name": "fixture.zip",
+      "partial": false,
+      "listed": 100,
+      "bytes": 16195,
+      "eligible": 100,
+      "fetched": 100,
+      "files": 100,
+      "edges": 98,
+      "unknown": 0,
+      "issues": {},
+      "initMs": 352.9,
+      "parseMs": 174.8,
+      "transferStart": 1797917743295.1,
+      "transferMs": 0.9,
+      "elapsedMs": 1102.8,
+      "maxHeartbeatGapMs": 51.5,
+      "mainHeap": 21651366
+    },
+    {
+      "name": "fixture.zip",
+      "partial": false,
+      "listed": 500,
+      "bytes": 82393,
+      "eligible": 500,
+      "fetched": 500,
+      "files": 500,
+      "edges": 498,
+      "unknown": 0,
+      "issues": {},
+      "initMs": 190.1,
+      "parseMs": 296.2,
+      "transferStart": 1797917746643.2,
+      "transferMs": 3.9,
+      "elapsedMs": 1993.1,
+      "maxHeartbeatGapMs": 46.5,
+      "mainHeap": 26388813
+    },
+    {
+      "name": "fixture.zip",
+      "partial": false,
+      "listed": 1000,
+      "bytes": 165143,
+      "eligible": 1000,
+      "fetched": 1000,
+      "files": 1000,
+      "edges": 998,
+      "unknown": 0,
+      "issues": {},
+      "initMs": 220.6,
+      "parseMs": 593.5,
+      "transferStart": 1797917752738.1,
+      "transferMs": 7.5,
+      "elapsedMs": 4555.9,
+      "maxHeartbeatGapMs": 96.2,
+      "mainHeap": 22996055
+    },
+    {
+      "name": "fixture.zip",
+      "partial": false,
+      "listed": 5000,
+      "bytes": 839135,
+      "eligible": 5000,
+      "fetched": 5000,
+      "files": 5000,
+      "edges": 4998,
+      "unknown": 0,
+      "issues": {},
+      "initMs": 184.4,
+      "parseMs": 2926.8,
+      "transferStart": 1797917783133.2,
+      "transferMs": 50.6,
+      "elapsedMs": 25766.7,
+      "maxHeartbeatGapMs": 275.4,
+      "mainHeap": 9360494
+    }
+  ],
+  "cancelMs": 150,
+  "localAssets": [
+    "",
+    "style.css",
+    "main.js",
+    "worker.js",
+    "tree-sitter.wasm",
+    "python.wasm",
+    "tsx.wasm",
+    "typescript.wasm",
+    "javascript.wasm"
+  ]
+}

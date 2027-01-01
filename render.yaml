@@ -1,0 +1,85 @@
+services:
+  - type: web
+    name: archon-api
+    runtime: python
+    rootDir: backend
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health/ready
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: PYTHON_VERSION
+        value: 3.11.11
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GITHUB_OAUTH_CLIENT_ID
+        sync: false
+      - key: GITHUB_OAUTH_CLIENT_SECRET
+        sync: false
+      - key: GITHUB_OAUTH_REDIRECT_URI
+        sync: false
+      - key: GITHUB_TOKEN_ENCRYPTION_KEY
+        sync: false
+      - key: RATE_LIMIT_ENABLED
+        value: "true"
+      - key: ANALYSIS_MAX_CONCURRENCY
+        value: "2"
+      - key: JOB_VISIBILITY_TIMEOUT_SECONDS
+        value: "300"
+      - key: SNAPSHOT_RETENTION_KEEP
+        value: "5"
+      - key: USAGE_MONTHLY_ANALYZE_LIMIT
+        value: "50"
+      - key: USAGE_MONTHLY_DOCUMENTATION_LIMIT
+        value: "50"
+      - key: USAGE_MONTHLY_ASK_LIMIT
+        value: "300"
+
+  - type: worker
+    name: archon-worker
+    runtime: python
+    rootDir: backend
+    plan: standard
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m app.worker
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: PYTHON_VERSION
+        value: 3.11.11
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GITHUB_OAUTH_CLIENT_ID
+        sync: false
+      - key: GITHUB_OAUTH_CLIENT_SECRET
+        sync: false
+      - key: GITHUB_OAUTH_REDIRECT_URI
+        sync: false
+      - key: GITHUB_TOKEN_ENCRYPTION_KEY
+        sync: false
+      - key: ANALYSIS_MAX_CONCURRENCY
+        value: "2"
+      - key: JOB_MAX_ATTEMPTS
+        value: "3"
+      - key: JOB_VISIBILITY_TIMEOUT_SECONDS
+        value: "300"
+      - key: SNAPSHOT_RETENTION_KEEP
+        value: "5"

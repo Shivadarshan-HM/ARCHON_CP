@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>ARCHON · Browser lab</title>
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./main.js"></script>
+  </head>
+  <body>
+    <header><strong>◬ &nbsp; ARCHON</strong><small>PHASE 01 / BROWSER LAB</small></header>
+    <main>
+      <h1>Explore a repository.</h1>
+      <p>Follow Python, TypeScript, TSX and JavaScript imports. Analysis stays in this tab.</p>
+      <form>
+        <input
+          type="url"
+          aria-label="Public GitHub URL"
+          placeholder="https://github.com/owner/repository"
+          required
+          autocomplete="off"
+        />
+        <button type="submit">Analyze public repo →</button>
+        <button type="button" id="local">Open local ZIP</button
+        ><input hidden type="file" accept=".zip" id="picker" />
+      </form>
+      <p class="hint">
+        URL mode contacts GitHub. ZIP mode reads files locally. Limits of 24 MiB compressed, 64 MiB
+        expanded and 5,000 eligible files apply.
+      </p>
+      <div id="bar">
+        <span role="status" id="status">Ready for input</span
+        ><button id="cancel" hidden>Cancel</button><button id="clear" hidden>Clear results</button>
+      </div>
+      <section hidden id="results">
+        <h2 id="name"></h2>
+        <p id="coverage"></p>
+        <p id="notice"></p>
+        <div class="panes">
+          <article>
+            <div class="row"><small>IMPORT MAP</small><button id="rotate">Rotate ↻</button></div>
+            <svg viewBox="0 0 600 380" aria-label="Dependency graph" id="graph">
+              <defs>
+                <marker
+                  id="arrow"
+                  viewBox="0 0 10 10"
+                  refX="9"
+                  refY="5"
+                  markerWidth="7"
+                  markerHeight="7"
+                  orient="auto"
+                >
+                  <path d="M0 0L10 5L0 10Z" fill="#b9ed86" />
+                </marker>
+              </defs>
+              <g id="scene"></g>
+            </svg>
+            <p id="caption"></p>
+          </article>
+          <aside>
+            <small>FILE INSPECTOR</small>
+            <select aria-label="Parsed file" id="files"></select>
+            <div class="row" id="pages" hidden>
+              <button id="prev">Previous</button><span id="page"></span
+              ><button id="next">Next</button>
+            </div>
+            <div id="facts"></div>
+          </aside>
+        </div>
+        <p id="timings"></p>
+      </section>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,110 @@
+{
+  "python": [
+    "file main.py",
+    "file pricing.py",
+    "file pyproject.toml",
+    "imports main.py pricing.py",
+    "language Python",
+    "symbol main.py:3 total",
+    "symbol pricing.py:1 Cart",
+    "symbol pricing.py:2 amount",
+    "tech Python"
+  ],
+  "fastapi": [
+    "file main.py",
+    "file requirements.txt",
+    "language Python",
+    "route GET /health main.py:4",
+    "symbol main.py:5 health",
+    "tech Fastapi",
+    "tech Python"
+  ],
+  "react": [
+    "file package.json",
+    "file src/App.tsx",
+    "file src/Label.tsx",
+    "imports src/App.tsx src/Label.tsx",
+    "language TypeScript",
+    "symbol src/App.tsx:2 App",
+    "symbol src/Label.tsx:1 Label",
+    "tech Node.js",
+    "tech React"
+  ],
+  "typescript": [
+    "file index.ts",
+    "file math.ts",
+    "file tsconfig.json",
+    "imports index.ts math.ts",
+    "language TypeScript",
+    "symbol index.ts:2 score",
+    "symbol math.ts:1 twice",
+    "tech TypeScript"
+  ],
+  "express": [
+    "file package.json",
+    "file server.js",
+    "language JavaScript",
+    "symbol server.js:3 create",
+    "tech Express",
+    "tech Node.js"
+  ],
+  "monorepo": [
+    "file api/main.py",
+    "file api/requirements.txt",
+    "file package.json",
+    "file web/App.tsx",
+    "file web/package.json",
+    "language Python",
+    "language TypeScript",
+    "request GET /items web/App.tsx:2",
+    "route GET /items api/main.py:3",
+    "symbol api/main.py:4 items",
+    "symbol web/App.tsx:1 App",
+    "tech Fastapi",
+    "tech Node.js",
+    "tech Python"
+  ],
+  "database": [
+    "file models.py",
+    "file requirements.txt",
+    "language Python",
+    "model Order",
+    "model User",
+    "symbol models.py:4 User",
+    "symbol models.py:7 Order",
+    "tech Python"
+  ],
+  "ml": [
+    "file model.py",
+    "file requirements.txt",
+    "file train.py",
+    "imports train.py model.py",
+    "language Python",
+    "symbol model.py:2 Double",
+    "symbol model.py:3 forward",
+    "symbol train.py:4 run",
+    "tech Python"
+  ],
+  "no-manifest": [
+    "file README.md",
+    "file utility.py",
+    "language Python",
+    "symbol utility.py:1 square"
+  ],
+  "cycle": [
+    "cycle a.py b.py",
+    "file a.py",
+    "file b.py",
+    "imports a.py b.py",
+    "imports b.py a.py",
+    "language Python",
+    "symbol a.py:2 first",
+    "symbol b.py:2 second"
+  ],
+  "configuration": [
+    "file config.py",
+    "file settings.toml",
+    "language Python",
+    "symbol config.py:3 read_mode"
+  ]
+}

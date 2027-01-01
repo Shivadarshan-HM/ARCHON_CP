@@ -1,0 +1,203 @@
+{
+  "python": {
+    "files": {
+      "main.py": "from pricing import Cart\n\ndef total():\n    return Cart().amount()\n",
+      "pricing.py": "class Cart:\n    def amount(self):\n        return 7\n",
+      "pyproject.toml": "[project]\nname = \"checkout\"\nversion = \"1.0\"\n"
+    },
+    "expected": [
+      "language Python",
+      "tech Python",
+      "symbol main.py:3 total",
+      "symbol pricing.py:1 Cart",
+      "symbol pricing.py:2 amount",
+      "imports main.py pricing.py"
+    ],
+    "forbidden": [
+      "tech FastAPI",
+      "tech Flask"
+    ],
+    "goal": "Entry main.total uses pricing.Cart.amount. No web application."
+  },
+  "fastapi": {
+    "files": {
+      "requirements.txt": "fastapi\n",
+      "main.py": "from fastapi import FastAPI\napp = FastAPI()\n\n@app.get('/health')\ndef health():\n    return {'ready': True}\n"
+    },
+    "expected": [
+      "language Python",
+      "tech FastAPI",
+      "symbol main.py:5 health",
+      "route GET /health main.py:4"
+    ],
+    "forbidden": [
+      "route POST /health main.py:4"
+    ],
+    "goal": "API entry main.app exposes only GET /health."
+  },
+  "react": {
+    "files": {
+      "package.json": "{\"dependencies\":{\"react\":\"^19.0.0\"}}",
+      "src/App.tsx": "import { Label } from './Label'\nexport function App() { return <Label /> }\n",
+      "src/Label.tsx": "export function Label() { return <span>Hi</span> }\n"
+    },
+    "expected": [
+      "language TypeScript",
+      "tech React",
+      "symbol src/App.tsx:2 App",
+      "symbol src/Label.tsx:1 Label",
+      "imports src/App.tsx src/Label.tsx"
+    ],
+    "forbidden": [
+      "tech Express"
+    ],
+    "goal": "React UI renders a separate Label component. No HTTP routes."
+  },
+  "typescript": {
+    "files": {
+      "tsconfig.json": "{}",
+      "index.ts": "import { twice } from './math'\nexport function score(n: number) { return twice(n) }\n",
+      "math.ts": "export function twice(n: number) { return 2 * n }\n"
+    },
+    "expected": [
+      "language TypeScript",
+      "tech TypeScript",
+      "imports index.ts math.ts",
+      "symbol index.ts:2 score",
+      "symbol math.ts:1 twice"
+    ],
+    "forbidden": [
+      "tech React"
+    ],
+    "goal": "Library exports score, which calls math.twice. No React dependency."
+  },
+  "express": {
+    "files": {
+      "package.json": "{\"dependencies\":{\"express\":\"^5.0.0\"}}",
+      "server.js": "import express from 'express'\nconst app = express()\nfunction create(req, res) { res.sendStatus(201) }\napp.post('/orders', create)\n"
+    },
+    "expected": [
+      "language JavaScript",
+      "tech Express",
+      "symbol server.js:3 create",
+      "route POST /orders server.js:4"
+    ],
+    "forbidden": [
+      "route GET /orders server.js:4"
+    ],
+    "goal": "JavaScript server maps POST /orders to create."
+  },
+  "monorepo": {
+    "files": {
+      "package.json": "{\"private\":true,\"workspaces\":[\"web\"]}",
+      "web/package.json": "{\"dependencies\":{\"react\":\"^19.0.0\"}}",
+      "web/App.tsx": "export function App() {\n  return <button onClick={() => fetch('/items')}>Load</button>\n}\n",
+      "api/requirements.txt": "fastapi\n",
+      "api/main.py": "from fastapi import FastAPI\napp = FastAPI()\n@app.get('/items')\ndef items():\n    return []\n"
+    },
+    "expected": [
+      "language TypeScript",
+      "language Python",
+      "tech React",
+      "tech FastAPI",
+      "symbol web/App.tsx:1 App",
+      "symbol api/main.py:4 items",
+      "route GET /items api/main.py:3",
+      "request GET /items web/App.tsx:2"
+    ],
+    "forbidden": [
+      "tech Express"
+    ],
+    "goal": "Separate web and API components. GET /items is a candidate match. No deployment origin is established."
+  },
+  "database": {
+    "files": {
+      "requirements.txt": "sqlalchemy\n",
+      "models.py": "from sqlalchemy import Column, Integer, ForeignKey\nfrom sqlalchemy.orm import declarative_base\nBase = declarative_base()\nclass User(Base):\n    __tablename__ = 'users'\n    id = Column(Integer, primary_key=True)\nclass Order(Base):\n    __tablename__ = 'orders'\n    id = Column(Integer, primary_key=True)\n    user_id = Column(Integer, ForeignKey('users.id'))\n"
+    },
+    "expected": [
+      "language Python",
+      "symbol models.py:4 User",
+      "symbol models.py:7 Order",
+      "model User",
+      "model Order"
+    ],
+    "forbidden": [],
+    "goal": "SQLAlchemy models. orders.user_id references users.id at models.py:10. No connection is needed."
+  },
+  "ml": {
+    "files": {
+      "requirements.txt": "torch\n",
+      "train.py": "import torch\nfrom model import Double\n\ndef run():\n    return Double()(torch.ones(1))\n",
+      "model.py": "from torch import nn\nclass Double(nn.Module):\n    def forward(self, x):\n        return x * 2\n"
+    },
+    "expected": [
+      "language Python",
+      "tech PyTorch",
+      "imports train.py model.py",
+      "symbol model.py:2 Double",
+      "symbol model.py:3 forward",
+      "symbol train.py:4 run"
+    ],
+    "forbidden": [
+      "tech TensorFlow"
+    ],
+    "goal": "Tensor input passes to Double.forward. No optimizer or training loop is established."
+  },
+  "no-manifest": {
+    "files": {
+      "utility.py": "def square(n):\n    return n * n\n",
+      "README.md": "Example text mentions React and Flask only.\n"
+    },
+    "expected": [
+      "language Python",
+      "symbol utility.py:1 square"
+    ],
+    "forbidden": [
+      "tech React",
+      "tech Flask",
+      "tech Express"
+    ],
+    "goal": "Standalone function without a dependency manifest. Do not infer frameworks from prose."
+  },
+  "cycle": {
+    "files": {
+      "a.py": "import b\ndef first():\n    return b.second()\n",
+      "b.py": "import a\ndef second():\n    return 2\n"
+    },
+    "expected": [
+      "language Python",
+      "imports a.py b.py",
+      "imports b.py a.py",
+      "cycle a.py b.py",
+      "symbol a.py:2 first",
+      "symbol b.py:2 second"
+    ],
+    "forbidden": [],
+    "goal": "Two modules import each other. first calls second. No recursion is established."
+  },
+  "configuration": {
+    "files": {
+      "config.py": "import os\n\ndef read_mode():\n    return os.getenv('APP_MODE')\n",
+      ".env": "PRIVATE_MARKER=PHASE0_EXCLUDED\n",
+      ".env.local": "PRIVATE_MARKER=PHASE0_EXCLUDED\n",
+      "credentials.json": "{\"marker\":\"PHASE0_EXCLUDED\"}",
+      "test.key": "PHASE0_EXCLUDED",
+      "settings.toml": "mode = \"local\"\n"
+    },
+    "expected": [
+      "language Python",
+      "symbol config.py:3 read_mode",
+      "file settings.toml",
+      "variable APP_MODE config.py:4"
+    ],
+    "forbidden": [
+      "file .env",
+      "file .env.local",
+      "file credentials.json",
+      "file test.key",
+      "leak PHASE0_EXCLUDED"
+    ],
+    "goal": "Only config.py and settings.toml should survive classification. APP_MODE is referenced with no known value."
+  }
+}

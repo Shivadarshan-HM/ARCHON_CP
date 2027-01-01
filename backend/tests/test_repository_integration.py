@@ -188,12 +188,17 @@ def test_repository_analysis_reuses_exact_snapshot_and_exposes_cache_history(
     monkeypatch.setattr(repository_routes, "analyze_repository", lambda *_args, **_kwargs: pytest.fail("exact snapshots should bypass parsing"))
     repository_routes._analyses.pop(repository.full_name, None)
 
-    response = repository_routes.analyze(RepositoryAnalyzeRequest(url=repository.url))
-    assert response.repository.intelligence is not None
-    stats = response.repository.intelligence.analysis_cache
-    assert stats.snapshot_hit is True
-    assert stats.cache_hits == response.repository.source_file_count
-    assert stats.cache_misses == 0
+    http_response = TestClient(app).post(
+        "/api/repository/analyze",
+        json={"url": str(repository.url)},
+    )
+    assert http_response.status_code == 200
+    intelligence = http_response.json()["repository"]["intelligence"]
+    assert intelligence is not None
+    stats = intelligence["analysis_cache"]
+    assert stats["snapshot_hit"] is True
+    assert stats["cache_hits"] == http_response.json()["repository"]["source_file_count"]
+    assert stats["cache_misses"] == 0
 
     history_response = TestClient(app).get("/api/repository/owner/repo/history")
     assert history_response.status_code == 200
@@ -202,7 +207,7 @@ def test_repository_analysis_reuses_exact_snapshot_and_exposes_cache_history(
     assert history[0]["snapshot_id"] != history[1]["snapshot_id"]
     assert history[0]["fingerprint"] == history[1]["fingerprint"]
     assert history[0]["snapshot_hit"] is True
-    assert history[0]["cache_hits"] == response.repository.source_file_count
+    assert history[0]["cache_hits"] == http_response.json()["repository"]["source_file_count"]
 
 
 def test_unsupported_files_do_not_create_source_analysis(tmp_path: Path) -> None:
